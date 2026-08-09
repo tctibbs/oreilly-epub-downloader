@@ -43,6 +43,9 @@ def create_epub(book: Book, output_path: Path) -> Path:
     if book.metadata.isbn:
         epub_book.add_metadata("DC", "identifier", book.metadata.isbn, {"id": "isbn"})
 
+    if book.metadata.publication_date:
+        epub_book.add_metadata("DC", "date", book.metadata.publication_date)
+
     # Add cover image if available
     if book.cover_image:
         cover_ext = _guess_image_extension(book.cover_image)

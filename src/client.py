@@ -1,8 +1,9 @@
 """O'Reilly API client for fetching book content."""
 
+from datetime import date
 import random
-import re
 import time
+from operator import itemgetter
 from urllib.parse import urljoin
 
 import httpx
@@ -88,22 +89,49 @@ class OreillyClient:
         data = response.json()
 
         # Extract authors
-        authors = [a.get("name", "") for a in data.get("authors", [])]
-        if not authors:
-            authors = [data.get("author", "Unknown")]
+        url = f"{API_BASE}metadata/?identifier={book_id}"
+        response_author = self.http.get(url)
+
+        if response_author.status_code == 404:
+            raise ValueError(f"Book not found: {book_id}")
+        response_author.raise_for_status()
+
+        data_author = response_author.json()
+
+        authors_results = data_author.get("results", "")
+        additional_metadata = authors_results[0] if authors_results else {}
+
+        if additional_metadata:
+            contributors = sorted(additional_metadata["talent"]["contributors"], key=itemgetter("order"))
+            authors = [contrib["name"] for contrib in contributors if contrib["contributor_type"] == "author"]
+        else:
+            authors = ["Unknown"]
+
+        # Extract publisher
+        publisher = data.get("publishers", [{}])[0].get("name", "") if data.get("publishers") else data.get("publisher", "")
+        if not publisher:
+            if additional_metadata:
+                publisher = ", ".join([pub["name"] for pub in additional_metadata["publishers"]])
 
         # Extract cover URL
-        cover_url = data.get("cover", "") or data.get("cover_url", "")
+        cover_url = data.get("cover", "") or data.get("cover_url", "") or f"{CONTENT_BASE}covers/urn:orm:book:{book_id}/500w/?format=jpg"
+
+        # Extract date
+        publication_date = additional_metadata.get("publication_date", "")
+
+        # Extract description
+        descrpition = additional_metadata.get("description", "")
+        if descrpition:
+            descrpition = descrpition.get("text/plain", "")
 
         return BookMetadata(
             id=book_id,
             title=data.get("title", "Unknown Title"),
             authors=authors,
-            publisher=data.get("publishers", [{}])[0].get("name", "")
-            if data.get("publishers")
-            else data.get("publisher", ""),
-            description=data.get("description", ""),
+            publisher=publisher,
+            description=descrpition,
             cover_url=cover_url,
+            publication_date = publication_date,
             isbn=data.get("isbn", ""),
             language=data.get("language", "en"),
         )
