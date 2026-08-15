@@ -90,13 +90,13 @@ class OreillyClient:
 
         # Extract authors
         url = f"{API_BASE}metadata/?identifier={book_id}"
-        response_author = self.http.get(url)
+        response_metadata = self.http.get(url)
 
-        if response_author.status_code == 404:
+        if response_metadata.status_code == 404:
             raise ValueError(f"Book not found: {book_id}")
-        response_author.raise_for_status()
+        response_metadata.raise_for_status()
 
-        data_author = response_author.json()
+        data_author = response_metadata.json()
 
         authors_results = data_author.get("results", "")
         additional_metadata = authors_results[0] if authors_results else {}
