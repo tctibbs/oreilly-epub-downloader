@@ -28,6 +28,7 @@ class BookMetadata:
     publisher: str
     description: str
     cover_url: str
+    publication_date: str
     isbn: str = ""
     language: str = "en"
 
