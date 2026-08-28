@@ -42,6 +42,16 @@ Example output:
 
 Books are saved to `./downloads/` by default.
 
+### 3. Batch downloads
+
+Download an entire reading list from a CSV (any CSV with a `link` column of O'Reilly URLs; a `title` column is used for display if present):
+
+```bash
+oreilly-dl -b books.csv -c cookies.json
+```
+
+Books are downloaded sequentially with pacing between requests. Progress is tracked in `downloads/.manifest.json`, so already-downloaded books are skipped — interrupt and re-run the same command any time to resume. After 3 consecutive failures the batch stops (usually expired cookies): re-export cookies and re-run to pick up where it left off. A summary table of downloaded/skipped/failed books prints at the end.
+
 ## Finding Book IDs
 
 The book ID is the number in the O'Reilly URL:
