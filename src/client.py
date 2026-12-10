@@ -89,24 +89,60 @@ class OreillyClient:
 
         # Extract authors
         authors = [a.get("name", "") for a in data.get("authors", [])]
-        if not authors:
-            authors = [data.get("author", "Unknown")]
+        if not authors and data.get("author"):
+            authors = [data["author"]]
 
         # Extract cover URL
         cover_url = data.get("cover", "") or data.get("cover_url", "")
+
+        # The epubs endpoint has no authors/publisher/cover; they live in content.opf
+        opf = self._fetch_opf_info(book_id)
+        authors = authors or opf["authors"] or ["Unknown"]
+        cover_url = cover_url or opf["cover_url"]
+        publisher = opf["publisher"]
 
         return BookMetadata(
             id=book_id,
             title=data.get("title", "Unknown Title"),
             authors=authors,
-            publisher=data.get("publishers", [{}])[0].get("name", "")
-            if data.get("publishers")
-            else data.get("publisher", ""),
+            publisher=(
+                data.get("publishers", [{}])[0].get("name", "")
+                if data.get("publishers")
+                else data.get("publisher", "")
+            )
+            or publisher,
             description=data.get("description", ""),
             cover_url=cover_url,
             isbn=data.get("isbn", ""),
             language=data.get("language", "en"),
         )
+
+    def _fetch_opf_info(self, book_id: str) -> dict:
+        """Read authors, publisher and cover URL from the book's content.opf."""
+        info = {"authors": [], "publisher": "", "cover_url": ""}
+        base = f"{API_BASE}epubs/urn:orm:book:{book_id}/files/"
+        try:
+            response = self.http.get(base + "content.opf")
+            response.raise_for_status()
+        except httpx.HTTPError as e:
+            console.print(f"[yellow]Warning: Failed to fetch content.opf: {e}[/]")
+            return info
+
+        soup = BeautifulSoup(response.text, "xml")
+        info["authors"] = [t.get_text(strip=True) for t in soup.find_all("creator")]
+        info["authors"] = [a for a in info["authors"] if a]
+        publisher = soup.find("publisher")
+        if publisher:
+            info["publisher"] = publisher.get_text(strip=True)
+
+        cover_item = soup.find("item", properties=re.compile(r"\bcover-image\b"))
+        if not cover_item:
+            meta = soup.find("meta", attrs={"name": "cover"})
+            if meta:
+                cover_item = soup.find("item", id=meta.get("content"))
+        if cover_item and cover_item.get("href"):
+            info["cover_url"] = urljoin(base, cover_item["href"])
+        return info
 
     def _get_chapters(self, book_id: str) -> list[Chapter]:
         """Fetch table of contents from the API."""

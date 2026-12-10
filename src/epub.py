@@ -111,7 +111,9 @@ def create_epub(book: Book, output_path: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Write EPUB file
-    epub.write_epub(str(output_path), epub_book)
+    # raise_exceptions: ebooklib otherwise swallows write errors and leaves a
+    # truncated, invalid EPUB (e.g. manifest referencing a missing nav.xhtml)
+    epub.write_epub(str(output_path), epub_book, {"raise_exceptions": True})
     console.print(f"[bold green]EPUB saved to: {output_path}[/]")
 
     return output_path
@@ -125,7 +127,7 @@ def _create_chapter(chapter: Chapter, css_item: epub.EpubItem) -> epub.EpubHtml:
     filename = f"ch{chapter.order:03d}_{safe_title}.xhtml"
 
     # Extract just the body content, stripping outer tags
-    body_content = _extract_body_content(chapter.html_content)
+    body_content = _strip_comments(_extract_body_content(chapter.html_content))
 
     # Wrap content in proper XHTML structure
     content = _wrap_html_content(chapter.title, body_content)
@@ -161,6 +163,16 @@ def _extract_body_content(html: str) -> str:
             return "".join(str(child) for child in body.children)
 
     return html
+
+
+def _strip_comments(html: str) -> str:
+    """Remove HTML comments (and processing instructions).
+
+    ebooklib's nav/page-list scan crashes on comment nodes, which silently
+    drops nav.xhtml and yields an EPUB that macOS Books rejects.
+    """
+    html = re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
+    return re.sub(r"<\?(?!xml\b).*?\?>", "", html, flags=re.DOTALL)
 
 
 def _wrap_html_content(title: str, body_content: str) -> str:
